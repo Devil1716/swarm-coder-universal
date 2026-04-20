@@ -1,0 +1,15 @@
+node_modules/
+.DS_Store
+dist/
+build/
+*.log
+data/
+logs/
+.env
+.encryption-key
+poc_log.jsonl
+target/
+.template-cache/
+personal/
+shared/
+work/

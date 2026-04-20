@@ -1,0 +1,77 @@
+version: "3.8"
+
+services:
+  # SINGLE SHARED API (Ordering Service)
+  api:
+    build: ./swarm
+    environment:
+      - API_KEY=test_key
+      - PORT=3013
+      - MCP_BASE_URL=http://api:3013
+      - SWARM_URL=http://localhost:3013
+    ports:
+      - "3013:3013"
+    volumes:
+      - ./swarm/data:/app/data
+      - ./swarm/logs:/app/logs
+
+  # 5 IDENTICAL AGENTS (Different Roles)
+  agent-alpha:
+    build: ./swarm
+    environment:
+      - AGENT_ID=alpha
+      - AGENT_ROLE=arch
+      - MCP_BASE_URL=http://api:3013
+      - API_KEY=test_key
+    depends_on:
+      - api
+
+  agent-beta:
+    build: ./swarm
+    environment:
+      - AGENT_ID=beta
+      - AGENT_ROLE=code
+      - MCP_BASE_URL=http://api:3013
+      - API_KEY=test_key
+    depends_on:
+      - api
+
+  agent-gamma:
+    build: ./swarm
+    environment:
+      - AGENT_ID=gamma
+      - AGENT_ROLE=test
+      - MCP_BASE_URL=http://api:3013
+      - API_KEY=test_key
+    depends_on:
+      - api
+
+  agent-delta:
+    build: ./swarm
+    environment:
+      - AGENT_ID=delta
+      - AGENT_ROLE=sec
+      - MCP_BASE_URL=http://api:3013
+      - API_KEY=test_key
+    depends_on:
+      - api
+
+  agent-epsilon:
+    build: ./swarm
+    environment:
+      - AGENT_ID=epsilon
+      - AGENT_ROLE=devops
+      - MCP_BASE_URL=http://api:3013
+      - API_KEY=test_key
+    depends_on:
+      - api
+
+  # DASHBOARD
+  dashboard:
+    build: ./hive/dashboard
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_URL=http://localhost:3013
+    depends_on:
+      - api

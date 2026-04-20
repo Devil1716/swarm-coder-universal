@@ -1,0 +1,57 @@
+openapi: 3.0.0
+info:
+  title: SWARM-CODER v1 API
+  version: 1.0.0
+  description: Single shared API for leaderless 5-agent swarm coordination.
+paths:
+  /v1/swarm/task:
+    post:
+      summary: Submit a swarm message (bid, result, heartbeat)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agent_id, type, job_id, payload]
+              properties:
+                agent_id:
+                  type: string
+                type:
+                  type: string
+                  enum: [task, bid, result, heartbeat]
+                job_id:
+                  type: string
+                payload:
+                  type: object
+                signature:
+                  type: string
+      responses:
+        200:
+          description: Message broadcasted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  sequence:
+                    type: integer
+
+  /v1/swarm/stream:
+    get:
+      summary: SSE stream of ordered swarm messages
+      parameters:
+        - name: job_id
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        200:
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema:
+                type: string

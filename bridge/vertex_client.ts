@@ -1,0 +1,90 @@
+// CRITICAL: This client does NOT assign tasks. It only submits to the shared API.
+// Assignment happens independently on each agent via deterministic function on the ordered stream.
+export class VertexClient {
+  private url: string;
+  private eventSource: any | undefined;
+  private onMessageCallback: ((data: any) => void) | undefined;
+
+  constructor(url: string = "http://localhost:3013/v1/swarm") {
+    this.url = url;
+  }
+
+  /**
+   * Connect to the SSE stream for identical message ordering.
+   */
+  public async connect(): Promise<void> {
+    console.log(`Connecting to Swarm SSE stream: ${this.url}/stream`);
+    
+    // In Bun/Node environment, we use fetch with streaming for SSE
+    const response = await fetch(`${this.url}/stream`);
+    if (!response.body) {
+      throw new Error("Failed to connect to SSE stream: No response body");
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+
+    // Start background processing of the stream
+    (async () => {
+      let buffer = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            const jsonStr = line.substring(6);
+            try {
+              const data = JSON.parse(jsonStr);
+              if (this.onMessageCallback) {
+                this.onMessageCallback(data);
+              }
+            } catch (e) {
+              console.error("Error parsing SSE data:", e);
+            }
+          }
+        }
+      }
+    })().catch(err => console.error("SSE Stream error:", err));
+  }
+
+  public onMessage(callback: (data: any) => void): void {
+    this.onMessageCallback = callback;
+  }
+
+  /**
+   * Submit a task, bid, or result to the shared API.
+   */
+  public async submitTask(message: any): Promise<void> {
+    try {
+      const response = await fetch(`${this.url}/task`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(message),
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        console.error(`Failed to submit to Swarm API: ${response.status} ${errText}`);
+      }
+    } catch (err) {
+      console.error("Error submitting to Swarm API:", err);
+    }
+  }
+
+  public disconnect(): void {
+    // Stream cleanup if needed
+  }
+
+  /**
+   * MOCK: Returns ordered messages from the API log.
+   * In the new architecture, agents listen to the stream real-time.
+   */
+  public async getOrderedMessages(): Promise<any[]> {
+    return []; // Handled via onMessage callback now
+  }
+}
