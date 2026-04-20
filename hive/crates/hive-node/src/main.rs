@@ -1,4 +1,5 @@
 mod ws_server;
+mod liveness;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

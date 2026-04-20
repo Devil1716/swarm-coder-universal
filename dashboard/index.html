@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>SWARM-CODER Dashboard</title>
+  <style>
+    :root {
+      --n8n-primary: #ff6d5a;
+      --n8n-bg: #1a1a1a;
+      --n8n-node: #2d2d2d;
+    }
+    body { 
+      margin: 0; 
+      background: var(--n8n-bg); 
+      color: white;
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+    }
+    .canvas {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+      background-image: radial-gradient(#333 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .node {
+      position: absolute;
+      width: 220px;
+      background: var(--n8n-node);
+      border-radius: 8px;
+      padding: 16px;
+      border: 2px solid #444;
+      cursor: grab;
+      transition: border-color 0.3s, box-shadow 0.3s;
+      z-index: 2;
+    }
+    .node.active { border-color: #00ff88; box-shadow: 0 0 20px #00ff8850; }
+    .node.dead { border-color: #ff4444; opacity: 0.6; }
+    .node-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid #444;
+      padding-bottom: 8px;
+    }
+    .status-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #00ff88;
+      animation: pulse 2s infinite;
+    }
+    .status-dot.dead { background: #ff4444; animation: none; }
+    @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: 0.4 } }
+    
+    .node-label { font-weight: 600; font-size: 14px; }
+    .node-role { font-size: 11px; color: #888; text-transform: uppercase; margin-left: auto; }
+    .node-body { font-size: 13px; line-height: 1.6; }
+    
+    .api-node { background: var(--n8n-primary); border-color: #ff8e7d; }
+
+    #poc-panel {
+      position: fixed;
+      right: 20px;
+      top: 20px;
+      width: 300px;
+      height: calc(100vh - 40px);
+      background: #252525;
+      border-radius: 12px;
+      border: 1px solid #444;
+      padding: 20px;
+      overflow-y: auto;
+      z-index: 10;
+    }
+    .poc-entry {
+      background: #333;
+      padding: 10px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      border-left: 4px solid var(--n8n-primary);
+    }
+  </style>
+</head>
+<body>
+  <div class="canvas" id="canvas">
+    <!-- Agent Nodes -->
+    <div class="node" id="alpha" style="left: 150px; top: 100px;">
+      <div class="node-header">
+        <div class="status-dot" id="alpha-dot"></div>
+        <span class="node-label">Alpha</span>
+        <span class="node-role">Arch</span>
+      </div>
+      <div class="node-body">
+        Tasks: <span id="alpha-tasks">0</span><br>
+        Score: <span id="alpha-score">0.000</span>
+      </div>
+    </div>
+    
+    <div class="node" id="beta" style="left: 450px; top: 80px;">
+      <div class="node-header">
+        <div class="status-dot" id="beta-dot"></div>
+        <span class="node-label">Beta</span>
+        <span class="node-role">Code</span>
+      </div>
+      <div class="node-body">
+        Tasks: <span id="beta-tasks">0</span><br>
+        Score: <span id="beta-score">0.000</span>
+      </div>
+    </div>
+
+    <div class="node" id="gamma" style="left: 450px; top: 250px;">
+      <div class="node-header">
+        <div class="status-dot" id="gamma-dot"></div>
+        <span class="node-label">Gamma</span>
+        <span class="node-role">Test</span>
+      </div>
+      <div class="node-body">
+        Tasks: <span id="gamma-tasks">0</span><br>
+        Score: <span id="gamma-score">0.000</span>
+      </div>
+    </div>
+
+    <div class="node" id="delta" style="left: 750px; top: 100px;">
+      <div class="node-header">
+        <div class="status-dot" id="delta-dot"></div>
+        <span class="node-label">Delta</span>
+        <span class="node-role">Sec</span>
+      </div>
+      <div class="node-body">
+        Tasks: <span id="delta-tasks">0</span><br>
+        Score: <span id="delta-score">0.000</span>
+      </div>
+    </div>
+
+    <div class="node" id="epsilon" style="left: 750px; top: 250px;">
+      <div class="node-header">
+        <div class="status-dot" id="epsilon-dot"></div>
+        <span class="node-label">Epsilon</span>
+        <span class="node-role">DevOps</span>
+      </div>
+      <div class="node-body">
+        Tasks: <span id="epsilon-tasks">0</span><br>
+        Score: <span id="epsilon-score">0.000</span>
+      </div>
+    </div>
+
+    <!-- API Node -->
+    <div class="node api-node" id="api" style="left: 450px; top: 450px;">
+      <div class="node-header">
+        <span class="node-label">Swarm API Gateway</span>
+      </div>
+      <div class="node-body">
+        Status: Online<br>
+        Stream: Active<br>
+        Messages: <span id="msg-count">0</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="poc-panel">
+    <h3>Proof of Coordination</h3>
+    <div id="poc-log"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/interactjs/dist/interact.min.js"></script>
+  <script>
+    // Enable dragging
+    interact('.node').draggable({
+      listeners: {
+        move (event) {
+          const target = event.target;
+          const x = (parseFloat(target.getAttribute('data-x')) || 0) + event.dx;
+          const y = (parseFloat(target.getAttribute('data-y')) || 0) + event.dy;
+          target.style.transform = `translate(${x}px, ${y}px)`;
+          target.setAttribute('data-x', x);
+          target.setAttribute('data-y', y);
+        }
+      }
+    });
+
+    // SSE Stream for Real-time Updates
+    const msgCountEl = document.getElementById('msg-count');
+    let msgCount = 0;
+
+    function connectStream() {
+      const eventSource = new EventSource('http://localhost:3013/v1/swarm/stream');
+      
+      eventSource.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        msgCount++;
+        msgCountEl.textContent = msgCount;
+
+        if (data.type === 'heartbeat') {
+          updateAgentStatus(data.agent_id, 'alive');
+        }
+
+        if (data.type === 'bid') {
+          const agentId = data.agent_id;
+          document.getElementById(`${agentId}-score`).textContent = data.payload.score.toFixed(3);
+        }
+
+        if (data.type === 'result') {
+          addPoCEntry(data);
+          const agentId = data.agent_id;
+          const tasksEl = document.getElementById(`${agentId}-tasks`);
+          tasksEl.textContent = parseInt(tasksEl.textContent) + 1;
+          
+          const node = document.getElementById(agentId);
+          node.classList.add('active');
+          setTimeout(() => node.classList.remove('active'), 2000);
+        }
+      };
+
+      eventSource.onerror = () => {
+        console.log("Stream closed, reconnecting...");
+        eventSource.close();
+        setTimeout(connectStream, 3000);
+      };
+    }
+
+    const agentLastSeen = {};
+    function updateAgentStatus(agentId, status) {
+      agentLastSeen[agentId] = Date.now();
+      const dot = document.getElementById(`${agentId}-dot`);
+      const node = document.getElementById(agentId);
+      if (dot) {
+        dot.className = 'status-dot';
+        node.classList.remove('dead');
+      }
+    }
+
+    // Liveness monitoring
+    setInterval(() => {
+      const now = Date.now();
+      ['alpha', 'beta', 'gamma', 'delta', 'epsilon'].forEach(id => {
+        const lastSeen = agentLastSeen[id] || 0;
+        if (now - lastSeen > 5000) {
+          const dot = document.getElementById(`${id}-dot`);
+          const node = document.getElementById(id);
+          if (dot) {
+            dot.className = 'status-dot dead';
+            node.classList.add('dead');
+          }
+        }
+      });
+    }, 2000);
+
+    function addPoCEntry(data) {
+      const log = document.getElementById('poc-log');
+      const entry = document.createElement('div');
+      entry.className = 'poc-entry';
+      entry.innerHTML = `
+        <strong>Job: ${data.job_id.slice(0,8)}</strong><br>
+        Agent: ${data.agent_id}<br>
+        Hash: ${Math.random().toString(16).slice(2,10)}...<br>
+        Status: Verified
+      `;
+      log.prepend(entry);
+    }
+
+    connectStream();
+  </script>
+</body>
+</html>

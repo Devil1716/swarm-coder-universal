@@ -1,19 +1,24 @@
 version: "3.8"
 
+volumes:
+  poc-data:
+    driver: local
+
 services:
   # SINGLE SHARED API (Ordering Service)
   api:
     build: ./swarm
     environment:
-      - API_KEY=test_key
-      - PORT=3013
-      - MCP_BASE_URL=http://api:3013
-      - SWARM_URL=http://localhost:3013
+      - API_KEY=${API_KEY}
+      - PORT=${PORT}
+      - MCP_BASE_URL=${MCP_BASE_URL}
+      - SWARM_URL=${SWARM_URL}
     ports:
-      - "3013:3013"
+      - "${PORT}:${PORT}"
     volumes:
       - ./swarm/data:/app/data
       - ./swarm/logs:/app/logs
+      - poc-data:/app/poc
 
   # 5 IDENTICAL AGENTS (Different Roles)
   agent-alpha:
@@ -21,50 +26,60 @@ services:
     environment:
       - AGENT_ID=alpha
       - AGENT_ROLE=arch
-      - MCP_BASE_URL=http://api:3013
-      - API_KEY=test_key
+      - MCP_BASE_URL=${MCP_BASE_URL}
+      - API_KEY=${API_KEY}
     depends_on:
       - api
+    volumes:
+      - poc-data:/app/poc
 
   agent-beta:
     build: ./swarm
     environment:
       - AGENT_ID=beta
       - AGENT_ROLE=code
-      - MCP_BASE_URL=http://api:3013
-      - API_KEY=test_key
+      - MCP_BASE_URL=${MCP_BASE_URL}
+      - API_KEY=${API_KEY}
     depends_on:
       - api
+    volumes:
+      - poc-data:/app/poc
 
   agent-gamma:
     build: ./swarm
     environment:
       - AGENT_ID=gamma
       - AGENT_ROLE=test
-      - MCP_BASE_URL=http://api:3013
-      - API_KEY=test_key
+      - MCP_BASE_URL=${MCP_BASE_URL}
+      - API_KEY=${API_KEY}
     depends_on:
       - api
+    volumes:
+      - poc-data:/app/poc
 
   agent-delta:
     build: ./swarm
     environment:
       - AGENT_ID=delta
       - AGENT_ROLE=sec
-      - MCP_BASE_URL=http://api:3013
-      - API_KEY=test_key
+      - MCP_BASE_URL=${MCP_BASE_URL}
+      - API_KEY=${API_KEY}
     depends_on:
       - api
+    volumes:
+      - poc-data:/app/poc
 
   agent-epsilon:
     build: ./swarm
     environment:
       - AGENT_ID=epsilon
       - AGENT_ROLE=devops
-      - MCP_BASE_URL=http://api:3013
-      - API_KEY=test_key
+      - MCP_BASE_URL=${MCP_BASE_URL}
+      - API_KEY=${API_KEY}
     depends_on:
       - api
+    volumes:
+      - poc-data:/app/poc
 
   # DASHBOARD
   dashboard:
@@ -72,6 +87,6 @@ services:
     ports:
       - "5173:5173"
     environment:
-      - VITE_API_URL=http://localhost:3013
+      - VITE_API_URL=${VITE_API_URL}
     depends_on:
       - api

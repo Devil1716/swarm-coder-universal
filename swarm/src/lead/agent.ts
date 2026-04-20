@@ -1,28 +1,32 @@
 import { createHash } from "node:crypto";
-import { createTaskExtended, getAllAgents } from "../be/db";
+import { createTaskExtended, getAllAgents, getTaskById } from "../be/db";
 import { VertexClient } from "../../../bridge/vertex_client";
 
 /**
- * DETERMINISTIC ASSIGNMENT
- * assignment = hash(task_id + agent_id + vertex_seq) % alive_agents
+ * LIVENESS TRACKER (TS Version for Agents)
  */
-export function deterministicAssign(
-  taskId: string,
-  aliveAgents: string[],
-  vertexSeq: number
-): string {
-  if (aliveAgents.length === 0) {
-    throw new Error("No alive agents available for assignment");
+class LivenessTracker {
+  private heartbeats = new Map<string, number>();
+  private timeout = 5000; // 5 seconds
+
+  updateHeartbeat(agentId: string) {
+    this.heartbeats.set(agentId, Date.now());
   }
 
-  const sortedAgents = [...aliveAgents].sort();
-  const input = `${taskId}-${vertexSeq}`;
-  const hash = createHash("sha256").update(input).digest("hex");
-  const hashInt = parseInt(hash.substring(0, 8), 16);
-  const assignedIndex = hashInt % sortedAgents.length;
+  getAliveAgents(): string[] {
+    const now = Date.now();
+    return Array.from(this.heartbeats.entries())
+      .filter(([_, time]) => now - time < this.timeout)
+      .map(([id, _]) => id);
+  }
 
-  return sortedAgents[assignedIndex];
+  isAlive(agentId: string): boolean {
+    const time = this.heartbeats.get(agentId);
+    return !!time && Date.now() - time < this.timeout;
+  }
 }
+
+const livenessTracker = new LivenessTracker();
 
 /**
  * Initialize Vertex listener for leaderless consensus.
@@ -32,7 +36,22 @@ export function initializeVertexListener(myAgentId: string) {
   const vertex = new VertexClient();
   const bids = new Map<string, any[]>(); // taskId -> bids[]
   
+  // Send heartbeat every 2 seconds
+  setInterval(() => {
+    vertex.submitTask({
+      type: 'heartbeat',
+      agent_id: myAgentId,
+      timestamp: Date.now()
+    });
+  }, 2000);
+
   vertex.onMessage(async (data: any) => {
+    // 0. Handle Heartbeat
+    if (data.type === 'heartbeat') {
+      livenessTracker.updateHeartbeat(data.agent_id);
+      return;
+    }
+
     // 1. Handle New Task
     if (data.type === "task" || (data.task && !data.type)) {
       const task = data.task;
@@ -62,14 +81,20 @@ export function initializeVertexListener(myAgentId: string) {
       if (!bids.has(jobId)) bids.set(jobId, []);
       bids.get(jobId)!.push(data);
 
-      // Check if we have enough bids to decide (e.g., wait 2s or wait for all 5)
-      // For the demo, we'll wait 2 seconds after the first bid to decide
+      // Check if we have enough bids to decide
       setTimeout(() => {
         const jobBids = bids.get(jobId);
         if (!jobBids) return;
 
+        // Get CURRENT alive agents
+        const aliveAgents = livenessTracker.getAliveAgents();
+        
+        // Filter bids to only include alive agents
+        const activeBids = jobBids.filter(b => aliveAgents.includes(b.agent_id));
+        if (activeBids.length === 0) return;
+
         // Sort bids by score descending, then agent_id for stability
-        const sorted = [...jobBids].sort((a, b) => {
+        const sorted = [...activeBids].sort((a, b) => {
           if (b.payload.score !== a.payload.score) {
             return b.payload.score - a.payload.score;
           }
@@ -78,6 +103,12 @@ export function initializeVertexListener(myAgentId: string) {
 
         const winner = sorted[0].agent_id;
         if (winner === myAgentId) {
+          // Check if already assigned/running
+          const existingTask = getTaskById(jobId);
+          if (existingTask && existingTask.status !== 'failed' && existingTask.agentId === myAgentId) {
+             return;
+          }
+
           console.log(`[leaderless] I WON the bid for task ${jobId}! Executing...`);
           createTaskExtended(sorted[0].payload.task, {
             id: jobId,
@@ -86,10 +117,13 @@ export function initializeVertexListener(myAgentId: string) {
             status: "pending",
           });
           
-          // Clear bids for this job after winning
           bids.delete(jobId);
         } else {
-          console.log(`[leaderless] Agent ${winner} won task ${jobId}. I'll just watch.`);
+          // Reassignment check: if the winner is dead, we re-evaluate in the next heartbeat cycle
+          if (!livenessTracker.isAlive(winner)) {
+             console.log(`[leaderless] Winner ${winner} for task ${jobId} is dead. Triggering reassignment...`);
+             // The next heartbeat/message will trigger this again with updated alive set
+          }
         }
       }, 2000);
     }

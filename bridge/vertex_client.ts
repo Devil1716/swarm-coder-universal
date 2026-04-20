@@ -57,23 +57,36 @@ export class VertexClient {
   }
 
   /**
-   * Submit a task, bid, or result to the shared API.
+   * Submit a task, bid, result, or heartbeat to the shared API.
+   * Broadcasts to all peers for redundancy in a mesh-like fashion.
    */
   public async submitTask(message: any): Promise<void> {
-    try {
-      const response = await fetch(`${this.url}/task`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(message),
-      });
+    const peers = [
+      "http://api:3013/v1/swarm", // Primary via Docker network
+      "http://localhost:3013/v1/swarm" // Local fallback
+    ];
 
-      if (!response.ok) {
-        const errText = await response.text();
-        console.error(`Failed to submit to Swarm API: ${response.status} ${errText}`);
+    await Promise.all(peers.map(async (url) => {
+      try {
+        const response = await fetch(`${url}/task`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(message),
+          // Set a short timeout for mesh-like broadcast redundancy
+          signal: AbortSignal.timeout(2000)
+        });
+
+        if (!response.ok) {
+          const errText = await response.text();
+          // Log only if it's not a common failure (like local fallback failing in docker)
+          if (url.includes('api:3013')) {
+            console.error(`Failed to submit to Swarm API (${url}): ${response.status} ${errText}`);
+          }
+        }
+      } catch (err) {
+        // Ignore failures of redundant peers
       }
-    } catch (err) {
-      console.error("Error submitting to Swarm API:", err);
-    }
+    }));
   }
 
   public disconnect(): void {
