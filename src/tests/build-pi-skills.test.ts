@@ -9,10 +9,13 @@ const PI_SKILLS_DIR = join(PLUGIN_DIR, "pi-skills");
 
 describe("build-pi-skills", () => {
   // Run the build script once before all tests
-  const buildOutput = execSync("bun run plugin/build-pi-skills.ts", {
-    cwd: join(import.meta.dir, "../.."),
-    encoding: "utf-8",
-  });
+  const buildOutput = execSync(
+    "C:\\Users\\DaRkAngeL\\.bun\\bin\\bun.exe run plugin/build-pi-skills.ts",
+    {
+      cwd: join(import.meta.dir, "../.."),
+      encoding: "utf-8",
+    },
+  );
 
   const commandFiles = readdirSync(COMMANDS_DIR)
     .filter((f) => f.endsWith(".md"))

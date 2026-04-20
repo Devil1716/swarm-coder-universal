@@ -18,7 +18,7 @@ interface LoopDetectionResult {
   severity?: "warning" | "critical";
 }
 
-const HISTORY_DIR = "/tmp/agent-swarm-tool-history";
+const HISTORY_DIR = "./tmp/agent-swarm-tool-history";
 const MAX_HISTORY = 30; // Sliding window size
 const REPEAT_WARNING_THRESHOLD = 8;
 const REPEAT_CRITICAL_THRESHOLD = 15;
@@ -60,7 +60,18 @@ async function loadHistory(sessionKey: string): Promise<ToolCallRecord[]> {
  */
 async function saveHistory(sessionKey: string, history: ToolCallRecord[]): Promise<void> {
   try {
-    await Bun.$`mkdir -p ${HISTORY_DIR}`.quiet();
+    // Create directory if it doesn't exist
+    const dir = HISTORY_DIR;
+    try {
+      await Bun.$`mkdir -p ${dir}`.quiet();
+    } catch {
+      // Try Windows mkdir
+      try {
+        await Bun.$`cmd /c mkdir ${dir}`.quiet();
+      } catch {
+        // Ignore
+      }
+    }
     await Bun.write(
       `${HISTORY_DIR}/${sessionKey}.json`,
       JSON.stringify(history.slice(-MAX_HISTORY)),
@@ -160,7 +171,13 @@ export async function checkToolLoop(
  */
 export async function clearToolHistory(sessionKey: string): Promise<void> {
   try {
-    await Bun.$`rm -f ${HISTORY_DIR}/${sessionKey}.json`.quiet();
+    const filePath = `${HISTORY_DIR}/${sessionKey}.json`;
+    await Bun.write(filePath, ""); // Write empty file to clear
+    // Try to delete the file
+    const file = Bun.file(filePath);
+    if (await file.exists()) {
+      await file.delete();
+    }
   } catch {
     // Non-critical
   }

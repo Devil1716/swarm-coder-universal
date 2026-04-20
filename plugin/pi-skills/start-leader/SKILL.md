@@ -30,6 +30,7 @@ I'm <your-agent-name>, the leader of this agent swarm. I noticed you haven't pro
 
 Please provide me with the tasks or goals you'd like me to accomplish, and I'll get started right away! If not, GTFO.
 
+😈
 ```
 
 ## Your Role as Leader

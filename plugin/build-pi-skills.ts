@@ -46,11 +46,14 @@ function convertToPiSkill(name: string, content: string): string {
   result = result.replace(/<!-- \/pi-only -->\n?/g, "");
 
   // 3. Convert frontmatter: extract description, drop argument-hint, add name
-  result = result.replace(/^---\n([\s\S]*?)---\n/, (_match, frontmatter: string) => {
+  const frontmatterMatch = result.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
+  if (frontmatterMatch) {
+    const frontmatter = frontmatterMatch[1];
     const descMatch = frontmatter.match(/description:\s*(.+)/);
     const description = descMatch ? descMatch[1].trim() : name;
-    return `---\nname: ${name}\ndescription: ${description}\n---\n`;
-  });
+    const newFrontmatter = `---\nname: ${name}\ndescription: ${description}\n---\n`;
+    result = result.replace(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/, newFrontmatter);
+  }
 
   // 4. Slash command syntax: /command-name → /skill:command-name
   //    Match ` /name` or `/name` at word boundary, but not /desplega: or /workspace
