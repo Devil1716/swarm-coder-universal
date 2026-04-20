@@ -9,6 +9,7 @@ services:
   api:
     build: ./swarm
     environment:
+      - AGENT_ROLE=api
       - API_KEY=${API_KEY}
       - PORT=${PORT}
       - MCP_BASE_URL=${MCP_BASE_URL}
@@ -26,6 +27,7 @@ services:
     environment:
       - AGENT_ID=alpha
       - AGENT_ROLE=arch
+      - SWARM_API_URL=http://api:3013/v1/swarm
       - MCP_BASE_URL=${MCP_BASE_URL}
       - API_KEY=${API_KEY}
     depends_on:
@@ -38,6 +40,7 @@ services:
     environment:
       - AGENT_ID=beta
       - AGENT_ROLE=code
+      - SWARM_API_URL=http://api:3013/v1/swarm
       - MCP_BASE_URL=${MCP_BASE_URL}
       - API_KEY=${API_KEY}
     depends_on:
@@ -50,6 +53,7 @@ services:
     environment:
       - AGENT_ID=gamma
       - AGENT_ROLE=test
+      - SWARM_API_URL=http://api:3013/v1/swarm
       - MCP_BASE_URL=${MCP_BASE_URL}
       - API_KEY=${API_KEY}
     depends_on:
@@ -62,6 +66,7 @@ services:
     environment:
       - AGENT_ID=delta
       - AGENT_ROLE=sec
+      - SWARM_API_URL=http://api:3013/v1/swarm
       - MCP_BASE_URL=${MCP_BASE_URL}
       - API_KEY=${API_KEY}
     depends_on:
@@ -74,6 +79,7 @@ services:
     environment:
       - AGENT_ID=epsilon
       - AGENT_ROLE=devops
+      - SWARM_API_URL=http://api:3013/v1/swarm
       - MCP_BASE_URL=${MCP_BASE_URL}
       - API_KEY=${API_KEY}
     depends_on:
@@ -83,9 +89,9 @@ services:
 
   # DASHBOARD
   dashboard:
-    build: ./hive/dashboard
+    build: ./dashboard
     ports:
-      - "5173:5173"
+      - "5173:80"
     environment:
       - VITE_API_URL=${VITE_API_URL}
     depends_on:

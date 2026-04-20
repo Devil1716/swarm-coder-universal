@@ -2,44 +2,54 @@
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "🚀 Starting SWARM-CODER Universal..." -ForegroundColor Cyan
+Write-Host "Starting SWARM-CODER Universal..." -ForegroundColor Cyan
 docker-compose -f docker-compose.unified.yml up -d
 
-Write-Host "⏳ Waiting for agents to connect (10s)..." -ForegroundColor Yellow
+Write-Host "Waiting for agents to connect (10s)..." -ForegroundColor Yellow
 Start-Sleep -Seconds 10
 
-Write-Host "📝 Submitting test task: 'Analyze the performance of leaderless consensus'..." -ForegroundColor Cyan
+Write-Host "Submitting test task..." -ForegroundColor Cyan
 # Submitting a task to the Swarm API
-Invoke-RestMethod -Method Post -Uri "http://localhost:3013/api/tasks" `
-  -Headers @{ "Content-Type" = "application/json"; "X-Agent-ID" = "test-client" } `
+Invoke-RestMethod -Method Post -Uri "http://localhost:3013/v1/swarm/task" `
+  -Headers @{ 
+    "Content-Type" = "application/json"
+    "Authorization" = "Bearer swarm_secret_key_2026"
+  } `
   -Body (@{
-    task = "Analyze the performance of leaderless consensus"
-    taskType = "coding"
-    priority = "high"
+    agent_id = "test-client"
+    type = "task"
+    job_id = "test_job_123"
+    payload = @{
+        task = "Analyze the performance of leaderless consensus"
+    }
   } | ConvertTo-Json)
 
-Write-Host "⚡ Killing agent-gamma to test fault tolerance..." -ForegroundColor Red
+Write-Host "Killing agent-gamma to test fault tolerance..." -ForegroundColor Red
 docker kill swarm-coder-universal-agent-gamma-1
 
-Write-Host "⏳ Waiting for redistribution and completion (15s)..." -ForegroundColor Yellow
+Write-Host "Waiting for redistribution and completion (15s)..." -ForegroundColor Yellow
 Start-Sleep -Seconds 15
 
-Write-Host "🔍 Verifying Proof of Coordination in poc_log.jsonl..." -ForegroundColor Cyan
-if (Test-Path "poc_log.jsonl") {
-    $lastLine = Get-Content "poc_log.jsonl" -Tail 1 | ConvertFrom-Json
-    $sigCount = $lastLine.signatures.Count
-    Write-Host "✅ Signatures found: $sigCount" -ForegroundColor Green
+Write-Host "Verifying Proof of Coordination in poc_log.jsonl..." -ForegroundColor Cyan
+# Since we are using shared volumes, poc_log.jsonl might be inside the container or shared dir.
+# In our docker-compose, it's poc-data:/app/poc
+# Let's check the local volume path if possible, or exec into a container.
+$proof = docker exec swarm-coder-universal-api-1 cat /app/poc/poc_log.jsonl | Select-Object -Last 1 | ConvertFrom-Json
+
+if ($proof) {
+    $sigCount = $proof.signatures.Count
+    Write-Host "Signatures found: $sigCount" -ForegroundColor Green
     
     if ($sigCount -ge 3) {
-        Write-Host "🌟 PASS: Task completed with $sigCount signatures despite node failure." -ForegroundColor Green
+        Write-Host "PASS: Task completed with $sigCount signatures despite node failure." -ForegroundColor Green
     } else {
-        Write-Host "❌ FAIL: Insufficient signatures ($sigCount). Expected >= 3." -ForegroundColor Red
+        Write-Host "FAIL: Insufficient signatures ($sigCount). Expected >= 3." -ForegroundColor Red
         exit 1
     }
 } else {
-    Write-Host "❌ FAIL: poc_log.jsonl not found." -ForegroundColor Red
+    Write-Host "FAIL: Proof not found." -ForegroundColor Red
     exit 1
 }
 
-Write-Host "🧹 Cleaning up..." -ForegroundColor Yellow
+Write-Host "Cleaning up..." -ForegroundColor Yellow
 docker-compose -f docker-compose.unified.yml down

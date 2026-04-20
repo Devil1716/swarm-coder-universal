@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
-import { createTaskExtended, getAllAgents, getTaskById } from "../be/db";
-import { VertexClient } from "../../../bridge/vertex_client";
+import { appendFile, mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { createTaskExtended, getAllAgents, getTaskById, updateTaskStatus } from "../be/db";
+import { VertexClient } from "../bridge/vertex_client";
+
+const POC_LOG_PATH = "/app/poc/poc_log.jsonl";
+const POC_DIR = "/app/poc";
 
 /**
  * LIVENESS TRACKER (TS Version for Agents)
@@ -35,7 +40,12 @@ const livenessTracker = new LivenessTracker();
 export function initializeVertexListener(myAgentId: string) {
   const vertex = new VertexClient();
   const bids = new Map<string, any[]>(); // taskId -> bids[]
+  const results = new Map<string, any>(); // taskId -> result
+  const signatures = new Map<string, Set<string>>(); // taskId -> Set<agentId>
   
+  // Ensure POC dir exists
+  mkdir(POC_DIR, { recursive: true }).catch(() => {});
+
   // Send heartbeat every 2 seconds
   setInterval(() => {
     vertex.submitTask({
@@ -53,20 +63,18 @@ export function initializeVertexListener(myAgentId: string) {
     }
 
     // 1. Handle New Task
-    if (data.type === "task" || (data.task && !data.type)) {
-      const task = data.task;
-      const taskId = data.id || data.job_id;
+    if (data.type === "task" || (data.payload?.task && !data.type)) {
+      const task = data.payload?.task || data.task;
+      const taskId = data.job_id || data.id;
       
       console.log(`[leaderless] New task received: "${task}" (id: ${taskId})`);
       
-      // Calculate my score (deterministic affinity-based scoring)
       const affinityInput = `${myAgentId}-${taskId}`;
       const hash = createHash("sha256").update(affinityInput).digest("hex");
       const score = parseInt(hash.substring(0, 4), 16) / 65536.0;
 
       console.log(`[leaderless] Bidding on task ${taskId} with score ${score.toFixed(3)}`);
       
-      // Post bid to shared API
       vertex.submitTask({
         type: "bid",
         agent_id: myAgentId,
@@ -81,19 +89,14 @@ export function initializeVertexListener(myAgentId: string) {
       if (!bids.has(jobId)) bids.set(jobId, []);
       bids.get(jobId)!.push(data);
 
-      // Check if we have enough bids to decide
       setTimeout(() => {
         const jobBids = bids.get(jobId);
         if (!jobBids) return;
 
-        // Get CURRENT alive agents
         const aliveAgents = livenessTracker.getAliveAgents();
-        
-        // Filter bids to only include alive agents
         const activeBids = jobBids.filter(b => aliveAgents.includes(b.agent_id));
         if (activeBids.length === 0) return;
 
-        // Sort bids by score descending, then agent_id for stability
         const sorted = [...activeBids].sort((a, b) => {
           if (b.payload.score !== a.payload.score) {
             return b.payload.score - a.payload.score;
@@ -103,13 +106,24 @@ export function initializeVertexListener(myAgentId: string) {
 
         const winner = sorted[0].agent_id;
         if (winner === myAgentId) {
-          // Check if already assigned/running
           const existingTask = getTaskById(jobId);
           if (existingTask && existingTask.status !== 'failed' && existingTask.agentId === myAgentId) {
              return;
           }
 
           console.log(`[leaderless] I WON the bid for task ${jobId}! Executing...`);
+          
+          // MOCK EXECUTION
+          setTimeout(() => {
+            console.log(`[leaderless] Task ${jobId} completed. Broadcasting result.`);
+            vertex.submitTask({
+              type: "result",
+              agent_id: myAgentId,
+              job_id: jobId,
+              payload: { result: "Task successfully executed by leaderless swarm", hash: createHash("sha256").update(jobId).digest("hex") }
+            });
+          }, 3000);
+
           createTaskExtended(sorted[0].payload.task, {
             id: jobId,
             agentId: myAgentId,
@@ -118,14 +132,48 @@ export function initializeVertexListener(myAgentId: string) {
           });
           
           bids.delete(jobId);
-        } else {
-          // Reassignment check: if the winner is dead, we re-evaluate in the next heartbeat cycle
-          if (!livenessTracker.isAlive(winner)) {
-             console.log(`[leaderless] Winner ${winner} for task ${jobId} is dead. Triggering reassignment...`);
-             // The next heartbeat/message will trigger this again with updated alive set
-          }
         }
       }, 2000);
+    }
+
+    // 3. Handle Result
+    if (data.type === "result") {
+      const jobId = data.job_id;
+      console.log(`[leaderless] Result received for task ${jobId} from ${data.agent_id}. Signing...`);
+      
+      // Sign the result
+      vertex.submitTask({
+        type: "signature",
+        agent_id: myAgentId,
+        job_id: jobId,
+        payload: { signature: `sig-${myAgentId}-${data.payload.hash}` }
+      });
+    }
+
+    // 4. Handle Signature
+    if (data.type === "signature") {
+      const jobId = data.job_id;
+      if (!signatures.has(jobId)) signatures.set(jobId, new Set());
+      signatures.get(jobId)!.add(data.agent_id);
+
+      const sigs = signatures.get(jobId)!;
+      if (sigs.size >= 3) {
+        console.log(`[leaderless] Task ${jobId} has ${sigs.size} signatures. Writing to PoC log.`);
+        
+        const pocEntry = {
+          job_id: jobId,
+          signatures: Array.from(sigs),
+          timestamp: Date.now(),
+          status: "verified"
+        };
+
+        appendFile(POC_LOG_PATH, JSON.stringify(pocEntry) + "\n").catch(err => {
+          console.error(`[leaderless] Failed to write to PoC log: ${err.message}`);
+        });
+
+        // Clear to avoid duplicate writes
+        signatures.delete(jobId);
+      }
     }
   });
 

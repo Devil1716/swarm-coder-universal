@@ -182,9 +182,12 @@
     // SSE Stream for Real-time Updates
     const msgCountEl = document.getElementById('msg-count');
     let msgCount = 0;
+    const urlParams = new URLSearchParams(window.location.search);
+    const apiKey = urlParams.get('api_key') || 'swarm_secret_key_2026';
 
     function connectStream() {
-      const eventSource = new EventSource('http://localhost:3013/v1/swarm/stream');
+      const streamUrl = `http://localhost:3013/v1/swarm/stream${apiKey ? `?api_key=${apiKey}` : ""}`;
+      const eventSource = new EventSource(streamUrl);
       
       eventSource.onmessage = (event) => {
         const data = JSON.parse(event.data);

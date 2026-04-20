@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { getPathSegments, parseBody, sendJson, sendError } from "./utils";
+import { getPathSegments, parseBody, json, jsonError } from "./utils";
 
 // In-memory store for identical message ordering (would be Firestore in production)
 const messageLog: any[] = [];
@@ -10,17 +10,29 @@ const clients: Set<ServerResponse> = new Set();
  * POST /v1/swarm/task - Submit a message (bid, result, heartbeat, etc.)
  * GET /v1/swarm/stream - SSE stream for ordered message broadcast
  */
-export async function handleSwarmV1(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
-  const segments = getPathSegments(req.url || "");
-  
+export async function handleSwarmV1(req: IncomingMessage, res: ServerResponse, segments: string[]): Promise<boolean> {
   if (segments[0] !== "v1" || segments[1] !== "swarm") {
     return false;
   }
 
+  console.log(`[swarm-v1] Handling ${req.method} ${req.url}`);
   const action = segments[2];
 
   // GET /v1/swarm/stream - SSE Stream
   if (req.method === "GET" && action === "stream") {
+    // Check auth for SSE (can be query param or header)
+    const apiKey = process.env.API_KEY;
+    const url = new URL(req.url || "", `http://${req.headers.host || 'localhost'}`);
+    const queryKey = url.searchParams.get("api_key");
+    const authHeader = req.headers.authorization;
+    const providedKey = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : queryKey;
+
+    if (apiKey && providedKey !== apiKey) {
+      console.log(`[auth] Unauthorized SSE connection attempt. Provided: ${providedKey}, Expected: ${apiKey}`);
+      jsonError(res, "Unauthorized", 401);
+      return true;
+    }
+
     res.writeHead(200, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache",
@@ -60,9 +72,9 @@ export async function handleSwarmV1(req: IncomingMessage, res: ServerResponse): 
         client.write(data);
       }
 
-      sendJson(res, { success: true, message: "Broadcasted", sequence: message.sequence });
+      json(res, { success: true, message: "Broadcasted", sequence: message.sequence });
     } catch (err) {
-      sendError(res, 400, "Invalid request body");
+      jsonError(res, "Invalid request body");
     }
     return true;
   }

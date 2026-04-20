@@ -14,8 +14,9 @@ RUN bun install --frozen-lockfile
 COPY src/ ./src/
 COPY tsconfig.json ./
 
-# Compile HTTP server to standalone binary
+# Compile HTTP server and CLI to standalone binaries
 RUN bun build ./src/http.ts --compile --outfile ./agent-swarm-api
+RUN bun build ./src/cli.tsx --compile --outfile ./agent-swarm
 
 # Stage 2: Minimal runtime image
 FROM debian:bookworm-slim
@@ -31,9 +32,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Copy compiled binary from builder
+# Copy compiled binaries from builder
 COPY --from=builder /build/agent-swarm-api /usr/local/bin/agent-swarm-api
-RUN chmod +x /usr/local/bin/agent-swarm-api
+COPY --from=builder /build/agent-swarm /usr/local/bin/agent-swarm
+COPY --from=builder /build/package.json /usr/local/bin/package.json
+RUN chmod +x /usr/local/bin/agent-swarm-api /usr/local/bin/agent-swarm
 
 # Copy package.json for version info
 COPY package.json ./
@@ -67,7 +70,7 @@ EXPOSE 3013
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD wget -qO- http://localhost:3013/health || exit 1
 
-COPY api-entrypoint.sh /api-entrypoint.sh
-RUN chmod +x /api-entrypoint.sh
+COPY api-entrypoint.sh /app/api-entrypoint.sh
+RUN chmod +x /app/api-entrypoint.sh
 
-ENTRYPOINT ["/api-entrypoint.sh"]
+ENTRYPOINT ["sh", "/app/api-entrypoint.sh"]

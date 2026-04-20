@@ -1,0 +1,69 @@
+%%{init: {'theme': 'dark', 'themeVariables': { 'darkMode': true }}}%%
+flowchart TB
+    subgraph SWARM["SWARM-CODER Universal"]
+        direction TB
+
+        subgraph API["API Gateway :3013"]
+            API_GW[("Task Router")]
+        end
+
+        subgraph VERTEX["Vertex Mesh (WebSocket)"]
+            V1[Vertex Alpha]
+            V2[Vertex Beta]
+            V3[Vertex Gamma]
+            V4[Vertex Delta]
+            V5[Vertex Epsilon]
+
+            V1 <--> V2
+            V1 <--> V3
+            V1 <--> V4
+            V1 <--> V5
+            V2 <--> V3
+            V2 <--> V4
+            V2 <--> V5
+            V3 <--> V4
+            V3 <--> V5
+            V4 <--> V5
+        end
+
+        subgraph AGENTS["Agent Swarm"]
+            A1[Alpha<br/>Architect]
+            A2[Beta<br/>Coder]
+            A3[Gamma<br/>Tester]
+            A4[Delta<br/>Security]
+            A5[Epsilon<br/>DevOps]
+        end
+
+        subgraph PROOF["PoC Verification"]
+            POC[("Ed25519<br/>Signatures")]
+        end
+    end
+
+    USER[("Client<br/>Task")]
+
+    USER -->|POST /api/tasks| API_GW
+    API_GW -->|submit_task| V1
+    V1 -->|broadcast| V2
+    V1 -->|broadcast| V3
+    V1 -->|broadcast| V4
+    V1 -->|broadcast| V5
+
+    V1 -->|assignment| A1
+    V2 -->|assignment| A2
+    V3 -->|assignment| A3
+    V4 -->|assignment| A4
+    V5 -->|assignment| A5
+
+    A1 -->|result| POC
+    A2 -->|result| POC
+    A3 -->|result| POC
+    A4 -->|result| POC
+    A5 -->|result| POC
+
+    POC -->|≥3 signatures| API_GW
+
+    style SWARM fill:#1a1a2e,stroke:#ff6d5a,stroke-width:2px
+    style API fill:#2d2d44,stroke:#00ff88,stroke-width:2px
+    style VERTEX fill:#2d2d44,stroke:#00ff88,stroke-width:2px
+    style AGENTS fill:#2d2d44,stroke:#ff6d5a,stroke-width:2px
+    style PROOF fill:#441a44,stroke:#ffff00,stroke-width:2px

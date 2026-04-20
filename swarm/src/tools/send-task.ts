@@ -13,11 +13,9 @@ import { findDuplicateTask } from "@/tools/task-dedup";
 import { createToolRegistrar } from "@/tools/utils";
 import { AgentTaskSchema } from "@/types";
 import { deterministicAssign } from "../lead/agent";
-import { VertexClient } from "../../../bridge/vertex_client";
+import { VertexClient } from "../bridge/vertex_client";
 
 const vertex = new VertexClient();
-// We don't await connect() at top level to avoid blocking the whole tool registration
-vertex.connect().catch(console.error);
 
 export const registerSendTaskTool = (server: McpServer) => {
   createToolRegistrar(server)(

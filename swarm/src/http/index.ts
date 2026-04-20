@@ -101,7 +101,7 @@ const httpServer = createHttpServer(async (req, res) => {
 
   // ── Route handlers (order matters — first match wins) ──
   const handlers: (() => Promise<boolean>)[] = [
-    () => handleSwarmV1(req, res),
+    () => handleSwarmV1(req, res, pathSegments),
     () => handleAgentRegister(req, res, pathSegments, myAgentId),
     () => handlePoll(req, res, pathSegments, queryParams, myAgentId),
     () => handleSessionData(req, res, pathSegments, queryParams, myAgentId),

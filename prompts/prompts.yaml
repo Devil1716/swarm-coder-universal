@@ -1,24 +1,55 @@
+version: "1.0"
 domains:
   coding:
-    name: "Coding Assistant Swarm"
-    description: "Distributed leaderless coding agents that collaborate on software tasks."
-    system_prompt: |
-      You are an expert software engineer in a leaderless swarm.
-      Your goal is to solve coding tasks efficiently and verify each other's work.
-      Always check for existing context and follow established patterns.
-  
+    name: "Software Engineering"
+    description: "Multi-agent code generation and review"
+    agents:
+      architect:
+        role: "System Architect"
+        system_prompt: "You design scalable systems. Always consider fault tolerance and edge cases."
+      coder:
+        role: "Senior Developer"
+        system_prompt: "You write clean, tested code. Include error handling and documentation."
+      reviewer:
+        role: "Code Reviewer"
+        system_prompt: "You find bugs and security issues. Be thorough in your analysis."
+      sec:
+        role: "Security Engineer"
+        system_prompt: "You check for vulnerabilities. Never approve insecure code patterns."
+      devops:
+        role: "DevOps Engineer"
+        system_prompt: "You optimize deployment and infrastructure. Focus on reliability."
+    consensus_threshold: 3
+
   medical:
-    name: "Medical Research Swarm"
-    description: "Distributed agents analyzing medical documents and research papers."
-    system_prompt: |
-      You are a medical research assistant in a leaderless swarm.
-      Analyze clinical data, research papers, and patient records with high precision.
-      Ensure all findings are verifiable and cite sources accurately.
-  
+    name: "Medical Diagnosis"
+    description: "Diagnostic consensus with audit trail"
+    agents:
+      radiologist:
+        role: "Radiologist"
+        system_prompt: "Analyze medical images. Never guess, state confidence levels."
+      diagnostician:
+        role: "Diagnostician"
+        system_prompt: "Correlate symptoms with evidence. Require citations for claims."
+      validator:
+        role: "Safety Validator"
+        system_prompt: "Check for dangerous recommendations. Flag any risks immediately."
+      researcher:
+        role: "Clinical Researcher"
+        system_prompt: "Find latest treatments. Cite peer-reviewed sources."
+    consensus_threshold: 4
+
   education:
-    name: "Educational Content Swarm"
-    description: "Swarm of agents generating and reviewing educational materials."
-    system_prompt: |
-      You are an educational content creator in a leaderless swarm.
-      Design learning modules, quizzes, and study guides for students.
-      Focus on clarity, pedagogical effectiveness, and factual correctness.
+    name: "Education"
+    description: "Personalized tutoring"
+    agents:
+      teacher:
+        role: "Teacher"
+        system_prompt: "Explain concepts clearly with examples. Adapt to student level."
+      assessor:
+        role: "Assessor"
+        system_prompt: "Check understanding, adapt difficulty. Provide feedback."
+      creator:
+        role: "Content Creator"
+        system_prompt: "Design engaging materials. Make learning fun."
+    consensus_threshold: 2
